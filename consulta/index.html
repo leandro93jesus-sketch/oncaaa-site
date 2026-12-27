@@ -28,7 +28,7 @@
       <p id="status" class="status" role="status" aria-live="polite">Conectando ao catálogo…</p>
     </section>
     <section id="results" class="results" aria-label="Resultados"></section>
-    <p id="empty" class="empty" hidden>Nenhum produto encontrado. Confira o nome ou código e tente novamente.</p>
+    <p id="empty" class="empty" hidden>Nenhum produto encontrado. Confira o nome ou a categoria e tente novamente.</p>
     <p class="foot">Pesquisa pública por nome e categoria. Códigos e estoque não são publicados nesta consulta. Confirme preço e disponibilidade com a equipe antes da compra.</p>
   </main>
   <script type="module">
@@ -54,7 +54,7 @@
     const formatter = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
     const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
     const fields = p => [p.nome,p.categoria].map(normalize);
-    const imageFor = p => p.imagem || p.foto || p.fotoUrl || (Array.isArray(p.fotos) ? p.fotos[0] : '') || '../img/logo-da-loja.jpeg';
+    const imageFor = p => {\n      const candidate = typeof p.imagem === 'string' ? p.imagem.trim() : '';\n      try { return new URL(candidate).protocol === 'https:' ? candidate : '../img/logo-da-loja.jpeg'; }\n      catch { return '../img/logo-da-loja.jpeg'; }\n    };
     const promoFor = p => Number(p.precoPromocional) > 0 && Number(p.precoAntigo) > Number(p.precoPromocional);
     const fmt = value => Number.isFinite(Number(value)) ? formatter.format(Number(value)) : 'Preço indisponível';
     function makeCard(p) {
@@ -64,7 +64,7 @@
       const title = document.createElement('h2'); title.textContent = p.nome || 'Produto sem nome'; body.append(title);
       const promo = promoFor(p);
       if (promo) { const old = document.createElement('p'); old.className = 'old'; old.textContent = `De ${fmt(p.precoAntigo)}`; body.append(old); }
-      const price = document.createElement('p'); price.className = 'price'; price.textContent = fmt(p.preco);
+      const price = document.createElement('p'); price.className = 'price'; price.textContent = fmt(promo ? p.precoPromocional : p.preco);
       if (promo) { const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = 'PROMOÇÃO'; price.append(badge); }
       body.append(price);
       const availability = document.createElement('p'); availability.className = 'meta'; availability.textContent = 'Disponibilidade: consulte a loja'; body.append(availability);
@@ -73,7 +73,7 @@
     }
     function render() {
       const q = normalize(input.value);
-      const matches = products.filter(p => p.ativo !== false && (!q || fields(p).some(v => v.includes(q))));
+      const matches = products.filter(p => !q || fields(p).some(v => v.includes(q)));
       results.replaceChildren(...matches.slice(0, 60).map(makeCard));
       empty.hidden = matches.length !== 0 || !q;
       const syncLabel = lastCatalogSync ? `última sincronização confirmada ${lastCatalogSync.toLocaleString('pt-BR')}` : 'horário da última sincronização não informado pelo catálogo';
