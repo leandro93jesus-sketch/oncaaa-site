@@ -1,34 +1,28 @@
-# Consulta online de preços
+# Consulta pública de produtos e preços
 
-## Estado
+## Contrato de dados
 
-Página adicionada em `consulta/index.html`, disponível como `/consulta/` quando publicada pelo GitHub Pages. Ela lê a coleção Firestore `produtos` com a mesma configuração Firebase já utilizada no `index.html` do site. O cliente não faz gravações.
+A página `consulta/index.html` escuta exclusivamente `catalogo_publico` e `catalogo_publico_metadata/status`. Não lê `produtos` e não existe caminho alternativo para a coleção interna.
 
-## Campos lidos
+Os únicos campos públicos de produto são `nome`, `categoria`, `preco`, `precoAntigo`, `precoPromocional`, URL `imagem` HTTPS e `atualizadoEm`. O documento tem identificador no caminho, sem expor outros campos internos. A página não recebe código, barcode, estoque, custo, margem, fornecedor, marca nem estado administrativo. Produtos desativados deixam de existir na projeção pública; continuam registrados na origem/histórico.
 
-- Busca: `nome`, `codigo`, `codigoBarras`, `sku`, `codigoInterno` e `barcode`.
-- Preço: `preco`; promoção visível quando `precoAntigo > preco`.
-- Disponibilidade: usa `estoque` só para apresentar “disponível” ou “indisponível”; não exibe a quantidade. Quando ausente, orienta a consultar a loja.
-- Imagem: `imagem`, `foto`, `fotoUrl` ou primeiro item de `fotos`.
-- Produto ativo: documentos com `ativo === false` são omitidos.
+Sem política comercial aprovada, a disponibilidade é exibida como “Consulte a loja”. A pesquisa cobre nome e categoria. Pesquisa por código/barcode e leitura pela câmera estão desativadas até autorização para publicar um campo de código.
 
-## Atualização e câmera
+## Horário
 
-`onSnapshot` mantém o resultado e o documento `catalog_sync_metadata/status` atualizados em tempo real. O horário vem de `lastConfirmedAt`, gravado pelo Firestore como server timestamp na mesma transação que confirma o produto e a chave idempotente. Se o documento de metadados não existir, a página informa que o catálogo não forneceu o horário; ela não usa o relógio local do navegador como prova de sincronização.
+A página usa `catalogo_publico_metadata/status.lastConfirmedAt`, server timestamp escrito na mesma transação que confirma a atualização no Firestore. Se o documento ainda não existe, a interface informa que o catálogo não forneceu o horário; não substitui por hora do navegador.
 
-Em `localhost`/`127.0.0.1`, a página conecta somente ao Firestore Emulator `127.0.0.1:8080` com o projeto sintético `demo-onca-sync`. Essa substituição não está ativa em outros domínios. O teste local usou dados sintéticos e não consultou o Firestore de produção.
+## Ambiente e regras
 
-A câmera usa `BarcodeDetector` e `getUserMedia` do navegador, exige HTTPS e permissão do visitante. Navegadores sem `BarcodeDetector` continuam permitindo busca digitada ou uso de leitor USB como teclado.
+Localhost usa o projeto sintético `demo-onca-sync` no Firestore Emulator `127.0.0.1:8080`. O restante do site continua com sua configuração Firebase pública existente. O Emulator não conecta à produção.
 
-## Segurança e publicação
+As regras de Emulator permitem leitura pública somente da projeção e do único metadata público, negam escrita pública e bloqueiam a leitura de `produtos`, ledger e metadata privado. Regras Firestore não protegem chamadas do Admin SDK, que dependem de IAM e credencial de servidor. As regras de produção não foram lidas nem alteradas nesta fase.
 
-A página só lê dados. As regras Firestore atualmente encontradas permitem leitura pública e escrita a usuários autenticados. Não foram alteradas. O painel de administração existente deve continuar sendo a única via de edição até a política de autorização ser revisada.
+Migrar os consumidores atuais que ainda leem `produtos` antes de uma mudança de regra remota; caso contrário, o catálogo existente pode parar de funcionar. Validar o painel atual com a claim administrativa em ambiente de teste.
 
-O teste visual local passou em 1365 px e 390 px, incluindo busca por código de barras e cartão de promoção. Não houve câmera real, teste em dispositivo físico, leitura de dados de produção nem publicação. A regra atual também permite escrita a qualquer usuário autenticado; isso é um risco preexistente e não foi alterado. O serviço Admin do PDV ignora regras Firestore, então sua proteção depende de IAM e autenticação do serviço.
+## Validação
 
-Ocultar quantidades no cartão é apenas uma decisão visual, não uma barreira de segurança: a regra atual permite ler documentos completos da coleção `produtos`, então o campo numérico `estoque` continua observável no tráfego Firestore. Para não expor quantidades, a homologação precisa aprovar uma projeção pública sem esse campo ou uma API intermediária que filtre os dados. Regras Firestore não filtram campos.
+O teste de Emulator verificou leitura da allowlist, ausência de campos proibidos, `403` para leitura de origem/escrita de projeção anônimas, idempotência, concorrência, atualização de preço/promo/categoria e remoção da projeção por desativação. A interface foi conferida em desktop e 390 px com dados sintéticos. Não houve teste remoto, câmera real, dispositivo físico ou publicação.
 
-## Pendente para sincronização do PDV
-
-O serviço intermediário e a fila persistente do app Windows estão implementados e foram testados localmente contra o Firestore Emulator. A integração com Firebase remoto ainda depende de um projeto de homologação, service account/identidade de workload com IAM mínimo, token do endpoint e host HTTPS. Não reutilizar credenciais do painel web nem gravar segredo no JavaScript público.
+O Firebase web API key configurado na página é parte da configuração pública já usada pelo site; não é service account. Nenhum token de sincronização, credencial administrativa ou dado real foi incluído.
 
