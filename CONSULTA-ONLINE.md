@@ -14,7 +14,7 @@ Página adicionada em `consulta/index.html`, disponível como `/consulta/` quand
 
 ## Atualização e câmera
 
-`onSnapshot` mantém o resultado atualizado em tempo real enquanto a página está aberta. O horário apresentado é o maior `atualizadoEm` entre os documentos recebidos, escrito pelo serviço quando confirma o envio do produto. Se nenhum documento trouxer esse campo, a página informa que o catálogo não forneceu o horário; ela não usa o relógio local do navegador como prova de sincronização.
+`onSnapshot` mantém o resultado e o documento `catalog_sync_metadata/status` atualizados em tempo real. O horário vem de `lastConfirmedAt`, gravado pelo Firestore como server timestamp na mesma transação que confirma o produto e a chave idempotente. Se o documento de metadados não existir, a página informa que o catálogo não forneceu o horário; ela não usa o relógio local do navegador como prova de sincronização.
 
 Em `localhost`/`127.0.0.1`, a página conecta somente ao Firestore Emulator `127.0.0.1:8080` com o projeto sintético `demo-onca-sync`. Essa substituição não está ativa em outros domínios. O teste local usou dados sintéticos e não consultou o Firestore de produção.
 
@@ -25,6 +25,8 @@ A câmera usa `BarcodeDetector` e `getUserMedia` do navegador, exige HTTPS e per
 A página só lê dados. As regras Firestore atualmente encontradas permitem leitura pública e escrita a usuários autenticados. Não foram alteradas. O painel de administração existente deve continuar sendo a única via de edição até a política de autorização ser revisada.
 
 O teste visual local passou em 1365 px e 390 px, incluindo busca por código de barras e cartão de promoção. Não houve câmera real, teste em dispositivo físico, leitura de dados de produção nem publicação. A regra atual também permite escrita a qualquer usuário autenticado; isso é um risco preexistente e não foi alterado. O serviço Admin do PDV ignora regras Firestore, então sua proteção depende de IAM e autenticação do serviço.
+
+Ocultar quantidades no cartão é apenas uma decisão visual, não uma barreira de segurança: a regra atual permite ler documentos completos da coleção `produtos`, então o campo numérico `estoque` continua observável no tráfego Firestore. Para não expor quantidades, a homologação precisa aprovar uma projeção pública sem esse campo ou uma API intermediária que filtre os dados. Regras Firestore não filtram campos.
 
 ## Pendente para sincronização do PDV
 
