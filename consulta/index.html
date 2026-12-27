@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#082b4c">
+  <meta name="description" content="Consulte produtos, preços e promoções da Onça Produtos de Limpeza.">
+  <title>Consulta de preços | Onça Produtos de Limpeza</title>
+  <style>
+    :root{color-scheme:light;--navy:#082b4c;--blue:#0d4f86;--green:#168c48;--ink:#182433;--muted:#667487;--line:#dde5ed;--bg:#f4f7fa}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif}a{color:inherit}button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #168c48;outline-offset:2px}
+    header{background:var(--navy);color:white;padding:22px 16px}.wrap{width:min(960px,100% - 32px);margin:auto}.brand{display:flex;align-items:center;gap:14px}.brand img{width:52px;height:52px;object-fit:contain;background:white;border-radius:12px;padding:4px}.brand h1{font-size:clamp(1.3rem,4vw,2rem);line-height:1.15;margin:0}.brand p{margin:4px 0 0;color:#d7e7f7;font-size:.9rem}
+    main{padding:28px 0 60px}.searchbox{background:white;border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 12px 32px #082b4c12}.searchrow{display:flex;gap:10px}.searchrow input{flex:1;min-width:0;min-height:54px;border:1px solid #bccbda;border-radius:12px;padding:0 15px;font-size:1.05rem}.btn{border:0;border-radius:12px;min-height:48px;padding:0 16px;background:var(--navy);color:white;font-weight:750}.btn.secondary{background:#eaf4ff;color:var(--navy);border:1px solid #c9e1f7}.status{margin:13px 2px 0;color:var(--muted);font-size:.9rem}.status[data-kind=error]{color:#a32626}.status[data-kind=ok]{color:#176b3b}.results{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;margin-top:18px}.card{display:grid;grid-template-columns:92px 1fr;gap:14px;align-items:center;padding:14px;background:white;border:1px solid var(--line);border-radius:16px;box-shadow:0 5px 18px #082b4c0a}.card img{width:92px;height:92px;object-fit:contain;border-radius:12px;background:#f6f8fa}.card h2{font-size:1rem;line-height:1.25;margin:0 0 6px}.meta{margin:3px 0;color:var(--muted);font-size:.88rem}.price{margin:5px 0 0;color:var(--green);font-weight:850;font-size:1.25rem}.old{margin:0;color:var(--muted);text-decoration:line-through;font-size:.9rem}.badge{display:inline-block;margin-left:5px;padding:2px 8px;border-radius:99px;background:#fff0bc;color:#684700;font-size:.72rem;font-weight:800;vertical-align:middle}.empty{margin-top:18px;padding:26px;text-align:center;border:1px dashed #b7c6d5;border-radius:16px;background:white;color:var(--muted)}.foot{margin-top:26px;text-align:center;color:var(--muted);font-size:.85rem}.back{display:inline-block;margin-top:18px;color:white;font-weight:700}
+    .camera{margin-top:14px;padding:12px;border-radius:14px;background:#eef5fb}.camera[hidden]{display:none}.camera video{display:block;width:min(100%,480px);max-height:320px;margin:8px auto;object-fit:cover;border-radius:10px;background:#111}.actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+    @media(max-width:560px){.searchrow{flex-direction:column}.searchrow .btn{width:100%}.wrap{width:min(100% - 24px,960px)}header{padding:18px 12px}.card{grid-template-columns:76px 1fr}.card img{width:76px;height:76px}}
+  </style>
+</head>
+<body>
+  <header><div class="wrap">
+    <div class="brand"><img src="../img/logo-da-loja.jpeg" alt="" onerror="this.hidden=true"><div><h1>Consulta de preços</h1><p>Onça Produtos de Limpeza</p></div></div>
+    <a class="back" href="/">← Voltar ao site</a>
+  </div></header>
+  <main class="wrap">
+    <section class="searchbox" aria-label="Pesquisar produtos">
+      <div class="searchrow">
+        <input id="query" type="search" autocomplete="off" enterkeyhint="search" aria-label="Nome, código ou código de barras" placeholder="Nome, código ou código de barras">
+        <button id="scan" class="btn secondary" type="button">Ler código de barras</button>
+      </div>
+      <div id="camera" class="camera" hidden>
+        <video id="video" playsinline muted aria-label="Prévia da câmera"></video>
+        <div class="actions"><button id="stop" class="btn secondary" type="button">Parar câmera</button></div>
+      </div>
+      <p id="status" class="status" role="status" aria-live="polite">Conectando ao catálogo…</p>
+    </section>
+    <section id="results" class="results" aria-label="Resultados"></section>
+    <p id="empty" class="empty" hidden>Nenhum produto encontrado. Confira o nome ou código e tente novamente.</p>
+    <p class="foot">Os preços e a disponibilidade são os recebidos do catálogo da loja. Confirme as informações com a equipe antes da compra.</p>
+  </main>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js";
+    import { getFirestore, collection, onSnapshot, connectFirestoreEmulator } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js";
+
+    const localTest = ['localhost', '127.0.0.1'].includes(location.hostname);
+    const firebaseConfig = {
+      apiKey: "AIzaSyAkq8rimqGQ6BYd6sfAkTiHsl7g5nnP5fc",
+      authDomain: "oncas-produtos-de-limpeza.firebaseapp.com",
+      projectId: "oncas-produtos-de-limpeza"
+    };
+    if (localTest) firebaseConfig.projectId = 'demo-onca-sync';
+    const db = getFirestore(initializeApp(firebaseConfig));
+    if (localTest) connectFirestoreEmulator(db, '127.0.0.1', 8080);
+    const input = document.querySelector('#query');
+    const status = document.querySelector('#status');
+    const results = document.querySelector('#results');
+    const empty = document.querySelector('#empty');
+    const cameraBox = document.querySelector('#camera');
+    const video = document.querySelector('#video');
+    let products = [];
+    let stream = null;
+    let scanFrame = 0;
+    let debounce = 0;
+    let lastCatalogSync = null;
+    const formatter = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+    const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
+    const fields = p => [p.nome,p.codigo,p.codigoBarras,p.sku,p.codigoInterno,p.barcode].map(normalize);
+    const imageFor = p => p.imagem || p.foto || p.fotoUrl || (Array.isArray(p.fotos) ? p.fotos[0] : '') || '../img/logo-da-loja.jpeg';
+    const promoFor = p => Number(p.preco) > 0 && Number(p.precoAntigo) > Number(p.preco);
+    const fmt = value => Number.isFinite(Number(value)) ? formatter.format(Number(value)) : 'Preço indisponível';
+    function makeCard(p) {
+      const article = document.createElement('article'); article.className = 'card';
+      const img = document.createElement('img'); img.loading = 'lazy'; img.alt = ''; img.src = imageFor(p); img.onerror = () => { img.onerror = null; img.src = '../img/logo-da-loja.jpeg'; };
+      const body = document.createElement('div');
+      const title = document.createElement('h2'); title.textContent = p.nome || 'Produto sem nome'; body.append(title);
+      const promo = promoFor(p);
+      if (promo) { const old = document.createElement('p'); old.className = 'old'; old.textContent = `De ${fmt(p.precoAntigo)}`; body.append(old); }
+      const price = document.createElement('p'); price.className = 'price'; price.textContent = fmt(p.preco);
+      if (promo) { const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = 'PROMOÇÃO'; price.append(badge); }
+      body.append(price);
+      const stock = document.createElement('p'); stock.className = 'meta'; stock.textContent = p.estoque === undefined || p.estoque === null ? 'Disponibilidade: consulte a loja' : Number(p.estoque) > 0 ? 'Disponibilidade: disponível' : 'Disponibilidade: indisponível'; body.append(stock);
+      const code = p.codigoBarras || p.codigo || p.sku;
+      if (code) { const codeEl = document.createElement('p'); codeEl.className = 'meta'; codeEl.textContent = `Código: ${code}`; body.append(codeEl); }
+      article.append(img, body); return article;
+    }
+    function render() {
+      const q = normalize(input.value);
+      const matches = products.filter(p => p.ativo !== false && (!q || fields(p).some(v => v.includes(q))));
+      results.replaceChildren(...matches.slice(0, 60).map(makeCard));
+      empty.hidden = matches.length !== 0 || !q;
+      const syncLabel = lastCatalogSync ? `última sincronização confirmada ${lastCatalogSync.toLocaleString('pt-BR')}` : 'horário da última sincronização não informado pelo catálogo';
+      if (matches.length > 60) status.textContent = `Exibindo 60 de ${matches.length} resultados. Refine a busca.`;
+      else if (q && matches.length) status.textContent = `${matches.length} produto(s) encontrado(s) · ${syncLabel}.`;
+      else if (q) status.textContent = 'Busca concluída. Nenhum produto corresponde ao termo.';
+      else status.textContent = `Catálogo conectado · ${products.length} produto(s) · ${syncLabel}.`;
+    }
+    input.addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(render, 120); });
+    onSnapshot(collection(db, 'produtos'), snapshot => {
+      products = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      const syncDates = products.map(p => p.atualizadoEm?.toDate?.() ?? (typeof p.atualizadoEm === 'string' ? new Date(p.atualizadoEm) : null)).filter(d => d instanceof Date && !Number.isNaN(d.valueOf()));
+      lastCatalogSync = syncDates.length ? new Date(Math.max(...syncDates.map(d => d.valueOf()))) : null;
+      status.dataset.kind = 'ok'; render();
+    }, error => {
+      status.dataset.kind = 'error'; status.textContent = 'Não foi possível conectar ao catálogo. Verifique a internet e tente novamente.';
+      console.error('Falha ao receber catálogo de produtos', error.code || error.name);
+    });
+
+    async function stopCamera() {
+      cancelAnimationFrame(scanFrame); scanFrame = 0;
+      if (stream) { stream.getTracks().forEach(track => track.stop()); stream = null; }
+      video.srcObject = null; cameraBox.hidden = true;
+    }
+    async function scanLoop(detector) {
+      if (!stream) return;
+      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+        try { const found = await detector.detect(video); if (found.length) { input.value = found[0].rawValue; render(); await stopCamera(); input.focus(); return; } } catch { /* aguarda o próximo quadro */ }
+      }
+      scanFrame = requestAnimationFrame(() => scanLoop(detector));
+    }
+    document.querySelector('#scan').addEventListener('click', async () => {
+      if (!('BarcodeDetector' in window)) { status.dataset.kind = 'error'; status.textContent = 'Leitura pela câmera não é compatível neste navegador. Digite ou use um leitor USB de código de barras.'; return; }
+      if (!navigator.mediaDevices?.getUserMedia) { status.dataset.kind = 'error'; status.textContent = 'A câmera requer HTTPS e permissão do navegador. Digite o código para pesquisar.'; return; }
+      try {
+        const supported = await BarcodeDetector.getSupportedFormats();
+        const wanted = ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code'].filter(f => supported.includes(f));
+        const detector = new BarcodeDetector({ formats: wanted });
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+        video.srcObject = stream; cameraBox.hidden = false; await video.play(); status.dataset.kind = 'ok'; status.textContent = 'Aponte a câmera para o código de barras.'; scanLoop(detector);
+      } catch (error) { await stopCamera(); status.dataset.kind = 'error'; status.textContent = error.name === 'NotAllowedError' ? 'A permissão da câmera foi negada. Digite o código para pesquisar.' : 'Não foi possível iniciar a câmera. Digite o código para pesquisar.'; }
+    });
+    document.querySelector('#stop').addEventListener('click', stopCamera);
+    window.addEventListener('pagehide', stopCamera);
+  </script>
+</body>
+</html>
+
