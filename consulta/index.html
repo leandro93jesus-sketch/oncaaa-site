@@ -23,18 +23,13 @@
   <main class="wrap">
     <section class="searchbox" aria-label="Pesquisar produtos">
       <div class="searchrow">
-        <input id="query" type="search" autocomplete="off" enterkeyhint="search" aria-label="Nome, código ou código de barras" placeholder="Nome, código ou código de barras">
-        <button id="scan" class="btn secondary" type="button">Ler código de barras</button>
-      </div>
-      <div id="camera" class="camera" hidden>
-        <video id="video" playsinline muted aria-label="Prévia da câmera"></video>
-        <div class="actions"><button id="stop" class="btn secondary" type="button">Parar câmera</button></div>
+        <input id="query" type="search" autocomplete="off" enterkeyhint="search" aria-label="Nome ou categoria do produto" placeholder="Nome ou categoria do produto">
       </div>
       <p id="status" class="status" role="status" aria-live="polite">Conectando ao catálogo…</p>
     </section>
     <section id="results" class="results" aria-label="Resultados"></section>
     <p id="empty" class="empty" hidden>Nenhum produto encontrado. Confira o nome ou código e tente novamente.</p>
-    <p class="foot">Os preços e a disponibilidade são os recebidos do catálogo da loja. Confirme as informações com a equipe antes da compra.</p>
+    <p class="foot">Pesquisa pública por nome e categoria. Códigos e estoque não são publicados nesta consulta. Confirme preço e disponibilidade com a equipe antes da compra.</p>
   </main>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js";
@@ -53,18 +48,14 @@
     const status = document.querySelector('#status');
     const results = document.querySelector('#results');
     const empty = document.querySelector('#empty');
-    const cameraBox = document.querySelector('#camera');
-    const video = document.querySelector('#video');
     let products = [];
-    let stream = null;
-    let scanFrame = 0;
     let debounce = 0;
     let lastCatalogSync = null;
     const formatter = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
     const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
-    const fields = p => [p.nome,p.codigo,p.codigoBarras,p.sku,p.codigoInterno,p.barcode].map(normalize);
+    const fields = p => [p.nome,p.categoria].map(normalize);
     const imageFor = p => p.imagem || p.foto || p.fotoUrl || (Array.isArray(p.fotos) ? p.fotos[0] : '') || '../img/logo-da-loja.jpeg';
-    const promoFor = p => Number(p.preco) > 0 && Number(p.precoAntigo) > Number(p.preco);
+    const promoFor = p => Number(p.precoPromocional) > 0 && Number(p.precoAntigo) > Number(p.precoPromocional);
     const fmt = value => Number.isFinite(Number(value)) ? formatter.format(Number(value)) : 'Preço indisponível';
     function makeCard(p) {
       const article = document.createElement('article'); article.className = 'card';
@@ -76,9 +67,8 @@
       const price = document.createElement('p'); price.className = 'price'; price.textContent = fmt(p.preco);
       if (promo) { const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = 'PROMOÇÃO'; price.append(badge); }
       body.append(price);
-      const stock = document.createElement('p'); stock.className = 'meta'; stock.textContent = p.estoque === undefined || p.estoque === null ? 'Disponibilidade: consulte a loja' : Number(p.estoque) > 0 ? 'Disponibilidade: disponível' : 'Disponibilidade: indisponível'; body.append(stock);
-      const code = p.codigoBarras || p.codigo || p.sku;
-      if (code) { const codeEl = document.createElement('p'); codeEl.className = 'meta'; codeEl.textContent = `Código: ${code}`; body.append(codeEl); }
+      const availability = document.createElement('p'); availability.className = 'meta'; availability.textContent = 'Disponibilidade: consulte a loja'; body.append(availability);
+      if (p.categoria) { const category = document.createElement('p'); category.className = 'meta'; category.textContent = `Categoria: ${p.categoria}`; body.append(category); }
       article.append(img, body); return article;
     }
     function render() {
@@ -93,14 +83,14 @@
       else status.textContent = `Catálogo conectado · ${products.length} produto(s) · ${syncLabel}.`;
     }
     input.addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(render, 120); });
-    onSnapshot(collection(db, 'produtos'), snapshot => {
+    onSnapshot(collection(db, 'catalogo_publico'), snapshot => {
       products = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       status.dataset.kind = 'ok'; render();
     }, error => {
       status.dataset.kind = 'error'; status.textContent = 'Não foi possível conectar ao catálogo. Verifique a internet e tente novamente.';
       console.error('Falha ao receber catálogo de produtos', error.code || error.name);
     });
-    onSnapshot(doc(db, 'catalog_sync_metadata', 'status'), snapshot => {
+    onSnapshot(doc(db, 'catalogo_publico_metadata', 'status'), snapshot => {
       const confirmedAt = snapshot.exists() ? snapshot.data().lastConfirmedAt?.toDate?.() : null;
       lastCatalogSync = confirmedAt instanceof Date && !Number.isNaN(confirmedAt.valueOf()) ? confirmedAt : null;
       render();
@@ -110,31 +100,6 @@
       console.error('Falha ao receber metadados de sincronização', error.code || error.name);
     });
 
-    async function stopCamera() {
-      cancelAnimationFrame(scanFrame); scanFrame = 0;
-      if (stream) { stream.getTracks().forEach(track => track.stop()); stream = null; }
-      video.srcObject = null; cameraBox.hidden = true;
-    }
-    async function scanLoop(detector) {
-      if (!stream) return;
-      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
-        try { const found = await detector.detect(video); if (found.length) { input.value = found[0].rawValue; render(); await stopCamera(); input.focus(); return; } } catch { /* aguarda o próximo quadro */ }
-      }
-      scanFrame = requestAnimationFrame(() => scanLoop(detector));
-    }
-    document.querySelector('#scan').addEventListener('click', async () => {
-      if (!('BarcodeDetector' in window)) { status.dataset.kind = 'error'; status.textContent = 'Leitura pela câmera não é compatível neste navegador. Digite ou use um leitor USB de código de barras.'; return; }
-      if (!navigator.mediaDevices?.getUserMedia) { status.dataset.kind = 'error'; status.textContent = 'A câmera requer HTTPS e permissão do navegador. Digite o código para pesquisar.'; return; }
-      try {
-        const supported = await BarcodeDetector.getSupportedFormats();
-        const wanted = ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code'].filter(f => supported.includes(f));
-        const detector = new BarcodeDetector({ formats: wanted });
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-        video.srcObject = stream; cameraBox.hidden = false; await video.play(); status.dataset.kind = 'ok'; status.textContent = 'Aponte a câmera para o código de barras.'; scanLoop(detector);
-      } catch (error) { await stopCamera(); status.dataset.kind = 'error'; status.textContent = error.name === 'NotAllowedError' ? 'A permissão da câmera foi negada. Digite o código para pesquisar.' : 'Não foi possível iniciar a câmera. Digite o código para pesquisar.'; }
-    });
-    document.querySelector('#stop').addEventListener('click', stopCamera);
-    window.addEventListener('pagehide', stopCamera);
   </script>
 </body>
 </html>
