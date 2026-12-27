@@ -38,7 +38,7 @@
   </main>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js";
-    import { getFirestore, collection, onSnapshot, connectFirestoreEmulator } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js";
+    import { getFirestore, collection, doc, onSnapshot, connectFirestoreEmulator } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js";
 
     const localTest = ['localhost', '127.0.0.1'].includes(location.hostname);
     const firebaseConfig = {
@@ -95,12 +95,19 @@
     input.addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(render, 120); });
     onSnapshot(collection(db, 'produtos'), snapshot => {
       products = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      const syncDates = products.map(p => p.atualizadoEm?.toDate?.() ?? (typeof p.atualizadoEm === 'string' ? new Date(p.atualizadoEm) : null)).filter(d => d instanceof Date && !Number.isNaN(d.valueOf()));
-      lastCatalogSync = syncDates.length ? new Date(Math.max(...syncDates.map(d => d.valueOf()))) : null;
       status.dataset.kind = 'ok'; render();
     }, error => {
       status.dataset.kind = 'error'; status.textContent = 'Não foi possível conectar ao catálogo. Verifique a internet e tente novamente.';
       console.error('Falha ao receber catálogo de produtos', error.code || error.name);
+    });
+    onSnapshot(doc(db, 'catalog_sync_metadata', 'status'), snapshot => {
+      const confirmedAt = snapshot.exists() ? snapshot.data().lastConfirmedAt?.toDate?.() : null;
+      lastCatalogSync = confirmedAt instanceof Date && !Number.isNaN(confirmedAt.valueOf()) ? confirmedAt : null;
+      render();
+    }, error => {
+      lastCatalogSync = null;
+      render();
+      console.error('Falha ao receber metadados de sincronização', error.code || error.name);
     });
 
     async function stopCamera() {
